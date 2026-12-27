@@ -15,15 +15,21 @@ import android.widget.TextView
 class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var output: TextView
+    private lateinit var contextTimeoutButton: Button
     private lateinit var engine: CommandUnderstandingEngine
     private lateinit var controller: CentralExecutionController
     private lateinit var aliasStore: AliasStore
+    private lateinit var contextManager: ContextManager
     private var pendingRequest: ExecutionRequest? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         aliasStore = PreferencesAliasStore(this)
-        engine = CommandUnderstandingEngine(aliasStore = aliasStore)
+        val settings = getSharedPreferences(SETTINGS_PREFERENCES, MODE_PRIVATE)
+        val configuredTimeout = settings.getLong(CONTEXT_TIMEOUT_KEY, ContextManager.DEFAULT_TIMEOUT_MILLIS)
+            .coerceIn(MIN_CONTEXT_TIMEOUT_MILLIS, MAX_CONTEXT_TIMEOUT_MILLIS)
+        contextManager = ContextManager(timeoutMillis = configuredTimeout)
+        engine = CommandUnderstandingEngine(aliasStore = aliasStore, contextManager = contextManager)
         controller = AndroidExecutionController(this)
 
         val content = LinearLayout(this).apply {
@@ -49,10 +55,15 @@ class MainActivity : Activity() {
             text = "Run command"
             setOnClickListener { handleInput() }
         })
+        contextTimeoutButton = Button(this).apply {
+            setOnClickListener { showContextTimeoutOptions() }
+        }
+        updateContextTimeoutLabel()
+        content.addView(contextTimeoutButton)
         output = TextView(this).apply {
             textSize = 16f
             setPadding(0, dp(16), 0, dp(8))
-            text = "Supported: open YouTube, open Settings, open Downloads, find PDF files, show battery, and control flashlight."
+            text = "Try: open YouTube, find PDF files, show battery, set a timer for 10 minutes, or show device information."
         }
         content.addView(output)
         val scrollView = ScrollView(this).apply { addView(content) }
@@ -73,8 +84,34 @@ class MainActivity : Activity() {
         when (interpretation.status) {
             InterpretationStatus.READY -> interpretation.request?.let(::execute)
             InterpretationStatus.CLARIFICATION_REQUIRED -> showSuggestion(interpretation)
+            InterpretationStatus.MISSING_PARAMETER,
+            InterpretationStatus.INVALID_PARAMETER -> Unit
             InterpretationStatus.UNSUPPORTED -> interpretation.suggestedCommand?.let { showSuggestion(interpretation) }
         }
+    }
+
+    private fun showContextTimeoutOptions() {
+        val options = arrayOf("1 minute", "5 minutes", "10 minutes")
+        val durations = longArrayOf(60_000L, ContextManager.DEFAULT_TIMEOUT_MILLIS, 10 * 60_000L)
+        val selected = durations.indexOf(contextManager.timeoutMillis).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Task context timeout")
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                contextManager.updateTimeout(durations[which])
+                getSharedPreferences(SETTINGS_PREFERENCES, MODE_PRIVATE)
+                    .edit()
+                    .putLong(CONTEXT_TIMEOUT_KEY, durations[which])
+                    .apply()
+                updateContextTimeoutLabel()
+                dialog.dismiss()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateContextTimeoutLabel() {
+        val minutes = contextManager.timeoutMillis / 60_000L
+        contextTimeoutButton.text = "Task context: $minutes-minute timeout"
     }
 
     private fun showSuggestion(interpretation: CommandInterpretation) {
@@ -166,5 +203,9 @@ class MainActivity : Activity() {
 
     companion object {
         private const val CAMERA_PERMISSION_REQUEST = 41
+        private const val SETTINGS_PREFERENCES = "project_x1_settings"
+        private const val CONTEXT_TIMEOUT_KEY = "context_timeout_millis"
+        private const val MIN_CONTEXT_TIMEOUT_MILLIS = 60_000L
+        private const val MAX_CONTEXT_TIMEOUT_MILLIS = 10 * 60_000L
     }
 }

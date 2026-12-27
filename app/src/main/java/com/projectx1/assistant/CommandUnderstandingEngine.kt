@@ -5,13 +5,22 @@ enum class ActionType {
     OPEN_DOWNLOADS,
     FIND_PDF,
     SHOW_BATTERY,
+    SHOW_DATE_TIME,
+    SHOW_DEVICE_INFO,
+    SET_TIMER,
     TORCH_ON,
     TORCH_OFF
 }
 
 enum class RiskLevel { INFORMATIONAL, OPERATIONAL, SENSITIVE }
 enum class Confidence { HIGH, MEDIUM, LOW }
-enum class InterpretationStatus { READY, CLARIFICATION_REQUIRED, UNSUPPORTED }
+enum class InterpretationStatus {
+    READY,
+    CLARIFICATION_REQUIRED,
+    MISSING_PARAMETER,
+    INVALID_PARAMETER,
+    UNSUPPORTED
+}
 
 data class CommandDefinition(
     val id: String,
@@ -21,14 +30,17 @@ data class CommandDefinition(
     val aliases: List<String> = emptyList(),
     val risk: RiskLevel,
     val requiredPermission: String? = null,
-    val requiredFeature: String? = null
+    val requiredFeature: String? = null,
+    val requiredParameters: List<String> = emptyList(),
+    val optionalParameters: List<String> = emptyList()
 )
 
 data class ExecutionRequest(
     val commandId: String,
     val action: ActionType,
     val target: String,
-    val risk: RiskLevel
+    val risk: RiskLevel,
+    val parameters: Map<String, String> = emptyMap()
 )
 
 data class CommandInterpretation(
@@ -56,13 +68,25 @@ data class TaskContext(
 )
 
 class ContextManager(
-    private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
+    timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
     private val nowMillis: () -> Long = System::currentTimeMillis
 ) {
+    var timeoutMillis: Long = timeoutMillis
+        private set
     private var current: TaskContext? = null
+
+    init {
+        require(timeoutMillis > 0)
+    }
 
     fun remember(target: String) {
         current = TaskContext(target, nowMillis() + timeoutMillis)
+    }
+
+    fun updateTimeout(timeoutMillis: Long) {
+        require(timeoutMillis > 0)
+        this.timeoutMillis = timeoutMillis
+        current?.let { current = TaskContext(it.target, nowMillis() + timeoutMillis) }
     }
 
     fun activeTarget(): String? {
@@ -128,6 +152,28 @@ class CommandRegistry(
                 risk = RiskLevel.INFORMATIONAL
             ),
             CommandDefinition(
+                id = "show_date_time",
+                action = ActionType.SHOW_DATE_TIME,
+                target = "Date and time",
+                patterns = listOf("show date and time", "show time", "what time is it"),
+                risk = RiskLevel.INFORMATIONAL
+            ),
+            CommandDefinition(
+                id = "show_device_info",
+                action = ActionType.SHOW_DEVICE_INFO,
+                target = "Device information",
+                patterns = listOf("show device information", "show device info", "device information"),
+                risk = RiskLevel.INFORMATIONAL
+            ),
+            CommandDefinition(
+                id = "set_timer",
+                action = ActionType.SET_TIMER,
+                target = "Timer",
+                patterns = listOf("set timer", "start timer", "create timer"),
+                risk = RiskLevel.OPERATIONAL,
+                requiredParameters = listOf("duration_seconds")
+            ),
+            CommandDefinition(
                 id = "torch_on",
                 action = ActionType.TORCH_ON,
                 target = "Flashlight on",
@@ -179,6 +225,8 @@ class CommandUnderstandingEngine(
             }
         }
 
+        parseTimer(input, normalized)?.let { return it }
+
         val candidates = registry.all().map { definition ->
             val phrases = definition.patterns + definition.aliases + aliasStore.aliasesFor(definition.id)
             val exact = phrases.any { normalize(it) == normalized }
@@ -196,6 +244,9 @@ class CommandUnderstandingEngine(
                     confidence = Confidence.MEDIUM,
                     explanation = "This exact phrase belongs to more than one supported command. Please be more specific."
                 )
+            }
+            if (best.definition.requiredParameters.isNotEmpty()) {
+                return missingParameters(best.definition)
             }
             val request = best.definition.toRequest()
             return CommandInterpretation(
@@ -235,12 +286,16 @@ class CommandUnderstandingEngine(
     }
 
     fun confirmSuggestion(command: CommandDefinition): CommandInterpretation =
-        CommandInterpretation(
-            status = InterpretationStatus.READY,
-            confidence = Confidence.HIGH,
-            request = command.toRequest(),
-            explanation = "Confirmed ${command.target}."
-        )
+        if (command.requiredParameters.isNotEmpty()) {
+            missingParameters(command)
+        } else {
+            CommandInterpretation(
+                status = InterpretationStatus.READY,
+                confidence = Confidence.HIGH,
+                request = command.toRequest(),
+                explanation = "Confirmed ${command.target}."
+            )
+        }
 
     fun approveAlias(commandId: String, alias: String): Boolean {
         val definition = registry.find(commandId) ?: return false
@@ -282,7 +337,49 @@ class CommandUnderstandingEngine(
         explanation = "Enter a command, such as “Open YouTube” or “Show battery”."
     )
 
-    private fun CommandDefinition.toRequest() = ExecutionRequest(id, action, target, risk)
+    private fun missingParameters(command: CommandDefinition) = CommandInterpretation(
+        status = InterpretationStatus.MISSING_PARAMETER,
+        confidence = Confidence.HIGH,
+        explanation = "How long should the ${command.target.lowercase()} run? Give a duration, for example “Set timer for 10 minutes”."
+    )
+
+    private fun parseTimer(input: String, normalized: String): CommandInterpretation? {
+        val timerCommand = registry.find("set_timer") ?: return null
+        val isTimerPhrase = normalized.startsWith("set timer") ||
+            normalized.startsWith("start timer") ||
+            normalized.startsWith("create timer")
+        if (!isTimerPhrase) return null
+        if (NEGATIVE_NUMBER.containsMatchIn(input)) return invalidTimer()
+        val prefix = TIMER_PREFIX.matchEntire(normalized) ?: return invalidTimer()
+        val durationText = prefix.groups[1]?.value
+        if (durationText == null) return missingParameters(timerCommand)
+        val amount = durationText.toLongOrNull()
+            ?: return invalidTimer()
+        val unit = prefix.groups[2]?.value ?: return invalidTimer()
+        val multiplier = when (unit) {
+            "second", "seconds", "sec", "secs" -> 1L
+            "minute", "minutes", "min", "mins" -> 60L
+            "hour", "hours", "hr", "hrs" -> 3600L
+            else -> return invalidTimer()
+        }
+        if (amount <= 0 || amount > MAX_TIMER_SECONDS / multiplier) return invalidTimer()
+        val duration = amount * multiplier
+        return CommandInterpretation(
+            status = InterpretationStatus.READY,
+            confidence = Confidence.HIGH,
+            request = timerCommand.toRequest(mapOf("duration_seconds" to duration.toString())),
+            explanation = "Recognized a timer for $duration seconds."
+        )
+    }
+
+    private fun invalidTimer() = CommandInterpretation(
+        status = InterpretationStatus.INVALID_PARAMETER,
+        confidence = Confidence.LOW,
+        explanation = "Use a positive timer duration of up to 24 hours, in seconds, minutes, or hours."
+    )
+
+    private fun CommandDefinition.toRequest(parameters: Map<String, String> = emptyMap()) =
+        ExecutionRequest(id, action, target, risk, parameters)
 
     private data class Match(
         val definition: CommandDefinition,
@@ -312,7 +409,12 @@ class CommandUnderstandingEngine(
 
     companion object {
         private const val MAX_COMMAND_LENGTH = 120
+        private const val MAX_TIMER_SECONDS = 24 * 60 * 60L
         private val FILLER_WORDS = setOf("the", "my", "please", "for", "me")
         private val RESERVED_PHRASES = setOf("open it", "launch it")
+        private val TIMER_PREFIX = Regex(
+            "^(?:set|start|create) timer(?: (\\d+) (seconds?|secs?|minutes?|mins?|hours?|hrs?))?$"
+        )
+        private val NEGATIVE_NUMBER = Regex("-\\s*\\d")
     }
 }

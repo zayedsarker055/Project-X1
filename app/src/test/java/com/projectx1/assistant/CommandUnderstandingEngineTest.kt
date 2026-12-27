@@ -87,4 +87,46 @@ class CommandUnderstandingEngineTest {
         assertEquals(InterpretationStatus.UNSUPPORTED, result.status)
         assertNull(result.request)
     }
+
+    @Test
+    fun timerExtractsAndValidatesDuration() {
+        val result = CommandUnderstandingEngine().interpret("Please set timer for 10 minutes")
+        assertEquals(InterpretationStatus.READY, result.status)
+        assertEquals("600", result.request?.parameters?.get("duration_seconds"))
+        assertEquals(ActionType.SET_TIMER, result.request?.action)
+    }
+
+    @Test
+    fun timerRequiresDurationAndRejectsOutOfRangeValues() {
+        val engine = CommandUnderstandingEngine()
+        assertEquals(InterpretationStatus.MISSING_PARAMETER, engine.interpret("set timer").status)
+        assertEquals(InterpretationStatus.INVALID_PARAMETER, engine.interpret("set timer for 0 minutes").status)
+        assertEquals(InterpretationStatus.INVALID_PARAMETER, engine.interpret("set timer for 25 hours").status)
+        assertEquals(InterpretationStatus.INVALID_PARAMETER, engine.interpret("set timer for -5 minutes").status)
+        assertEquals(InterpretationStatus.INVALID_PARAMETER, engine.interpret("set timer for 5 days").status)
+    }
+
+    @Test
+    fun informationalCommandsAreRegistered() {
+        assertEquals(
+            ActionType.SHOW_DATE_TIME,
+            CommandUnderstandingEngine().interpret("what time is it").request?.action
+        )
+        assertEquals(
+            ActionType.SHOW_DEVICE_INFO,
+            CommandUnderstandingEngine().interpret("show device info").request?.action
+        )
+    }
+
+    @Test
+    fun contextTimeoutCanBeUpdated() {
+        var now = 0L
+        val context = ContextManager(timeoutMillis = 300L, nowMillis = { now })
+        context.remember("YouTube")
+        context.updateTimeout(500L)
+        now = 499L
+        assertEquals("YouTube", context.activeTarget())
+        now = 500L
+        assertNull(context.activeTarget())
+    }
 }

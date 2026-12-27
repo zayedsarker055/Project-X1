@@ -5,11 +5,11 @@ Project X1 is a lightweight Android command assistant. Interpretation runs local
 ## Build and install
 
 ```sh
-./gradlew assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest assembleRelease
+adb install -r release/Project-X1.apk
 ```
 
-The app targets Android 12 (API 31), supports Android 6.0 and newer, and uses no native libraries, so the APK does not depend on an arm64-only ABI. The debug APK is suitable for local installation; a release APK needs a user-managed signing key.
+The app targets Android 12 (API 31), supports Android 6.0 and newer, and uses no native libraries, so the APK does not depend on an arm64-only ABI. `release/Project-X1.apk` is a locally signed sideload build. Its signing key is not stored in the repository; use an organization-controlled key for builds that must support future in-place updates or Play distribution.
 
 ## Supported commands
 
@@ -18,9 +18,14 @@ The app targets Android 12 (API 31), supports Android 6.0 and newer, and uses no
 - `Open Downloads` (opens Android's folder picker)
 - `Find PDF files` (opens Android's PDF picker)
 - `Show battery information`
+- `Show date and time`
+- `Show device information`
+- `Set timer for 10 minutes` (1 second to 24 hours; hands off to the Android Clock app)
 - `Turn on flashlight` / `Turn off flashlight` (requires explicit approval and camera permission)
 
 Exact matches are executable. Approximate matches ask for confirmation and never execute automatically. Users can explicitly approve a phrase as an alias; aliases are stored locally. Unsupported commands are reported without attempting an action. Android picker/app launches are reported as accepted handoffs, not as verification of what the user later selected or saw.
+
+Task context is limited to the last completed target, expires after five minutes by default, and can be changed to one, five, or ten minutes from the app's timeout control. The selected timeout is stored locally.
 
 The command parser and execution controller are separate. Actions are dispatched through `CentralExecutionController`; the UI reports the returned state and errors rather than treating an unverified outcome as success.
 

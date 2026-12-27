@@ -6,9 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.AlarmClock
 import android.provider.Settings
+import java.text.DateFormat
+import java.util.Date
 
-enum class ExecutionStatus { VERIFIED, REQUEST_ACCEPTED, NEEDS_PERMISSION, UNSUPPORTED, FAILED }
+enum class ExecutionStatus { VERIFIED, REQUEST_ACCEPTED, NEEDS_PERMISSION, MISSING_PARAMETER, UNSUPPORTED, FAILED }
 
 data class ExecutionResult(
     val status: ExecutionStatus,
@@ -54,6 +58,9 @@ class AndroidExecutionController(private val activity: Activity) : CentralExecut
                 ActionType.OPEN_DOWNLOADS -> openDownloads()
                 ActionType.FIND_PDF -> findPdf()
                 ActionType.SHOW_BATTERY -> batteryInfo()
+                ActionType.SHOW_DATE_TIME -> dateTime()
+                ActionType.SHOW_DEVICE_INFO -> deviceInfo()
+                ActionType.SET_TIMER -> setTimer(request)
                 ActionType.TORCH_ON -> setTorch(true)
                 ActionType.TORCH_OFF -> setTorch(false)
             }
@@ -122,6 +129,45 @@ class AndroidExecutionController(private val activity: Activity) : CentralExecut
         }
         val state = "$percent%, $chargingState"
         return ExecutionResult(ExecutionStatus.VERIFIED, "Battery: $state.", state)
+    }
+
+    private fun dateTime(): ExecutionResult {
+        val value = DateFormat.getDateTimeInstance(DateFormat.LONG, DateFormat.SHORT).format(Date())
+        return ExecutionResult(ExecutionStatus.VERIFIED, "Current device date and time: $value.", value)
+    }
+
+    private fun deviceInfo(): ExecutionResult {
+        val manufacturer = Build.MANUFACTURER.orEmpty().ifBlank { "Unknown manufacturer" }
+        val model = Build.MODEL.orEmpty().ifBlank { "Unknown model" }
+        val value = "$manufacturer $model, Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})"
+        return ExecutionResult(ExecutionStatus.VERIFIED, value, value)
+    }
+
+    private fun setTimer(request: ExecutionRequest): ExecutionResult {
+        val durationSeconds = request.parameters["duration_seconds"]?.toIntOrNull()
+            ?: return ExecutionResult(
+                ExecutionStatus.MISSING_PARAMETER,
+                "A valid timer duration is required.",
+                "Timer not requested"
+            )
+        if (durationSeconds !in 1..86_400) {
+            return ExecutionResult(
+                ExecutionStatus.FAILED,
+                "Timer duration must be from 1 second to 24 hours.",
+                "Timer not requested"
+            )
+        }
+        val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+            putExtra(AlarmClock.EXTRA_LENGTH, durationSeconds)
+            putExtra(AlarmClock.EXTRA_MESSAGE, "Project X1 timer")
+            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        }
+        activity.startActivity(intent)
+        return ExecutionResult(
+            ExecutionStatus.REQUEST_ACCEPTED,
+            "Android accepted the timer request. Check the Clock app to confirm it was set.",
+            "Timer handoff accepted; final alarm state not verified"
+        )
     }
 
     private fun setTorch(enabled: Boolean): ExecutionResult {
