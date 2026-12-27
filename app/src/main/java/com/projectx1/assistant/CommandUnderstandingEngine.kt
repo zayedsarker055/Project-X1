@@ -2,6 +2,9 @@ package com.projectx1.assistant
 
 enum class ActionType {
     OPEN_APP,
+    OPEN_WIFI_SETTINGS,
+    OPEN_BLUETOOTH_SETTINGS,
+    OPEN_SOUND_SETTINGS,
     OPEN_DOWNLOADS,
     FIND_PDF,
     SHOW_BATTERY,
@@ -128,6 +131,27 @@ class CommandRegistry(
                 action = ActionType.OPEN_APP,
                 target = "Settings",
                 patterns = listOf("open settings", "launch settings"),
+                risk = RiskLevel.OPERATIONAL
+            ),
+            CommandDefinition(
+                id = "open_wifi_settings",
+                action = ActionType.OPEN_WIFI_SETTINGS,
+                target = "Wi-Fi settings",
+                patterns = listOf("open wi fi settings", "open wifi settings", "show wi fi settings"),
+                risk = RiskLevel.OPERATIONAL
+            ),
+            CommandDefinition(
+                id = "open_bluetooth_settings",
+                action = ActionType.OPEN_BLUETOOTH_SETTINGS,
+                target = "Bluetooth settings",
+                patterns = listOf("open bluetooth settings", "show bluetooth settings"),
+                risk = RiskLevel.OPERATIONAL
+            ),
+            CommandDefinition(
+                id = "open_sound_settings",
+                action = ActionType.OPEN_SOUND_SETTINGS,
+                target = "Sound settings",
+                patterns = listOf("open sound settings", "open audio settings", "open volume settings"),
                 risk = RiskLevel.OPERATIONAL
             ),
             CommandDefinition(

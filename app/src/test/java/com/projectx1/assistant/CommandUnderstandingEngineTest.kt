@@ -119,6 +119,24 @@ class CommandUnderstandingEngineTest {
     }
 
     @Test
+    fun recognizesSystemSettingsShortcutsWithoutExecutingSimilarCommands() {
+        val engine = CommandUnderstandingEngine()
+        assertEquals(
+            ActionType.OPEN_WIFI_SETTINGS,
+            engine.interpret("open Wi-Fi settings").request?.action
+        )
+        assertEquals(
+            ActionType.OPEN_BLUETOOTH_SETTINGS,
+            engine.interpret("show Bluetooth settings").request?.action
+        )
+        assertEquals(
+            ActionType.OPEN_SOUND_SETTINGS,
+            engine.interpret("open volume settings").request?.action
+        )
+        assertEquals(InterpretationStatus.UNSUPPORTED, engine.interpret("connect to Wi-Fi").status)
+    }
+
+    @Test
     fun contextTimeoutCanBeUpdated() {
         var now = 0L
         val context = ContextManager(timeoutMillis = 300L, nowMillis = { now })

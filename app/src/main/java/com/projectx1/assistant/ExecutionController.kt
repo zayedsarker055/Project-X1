@@ -55,6 +55,9 @@ class AndroidExecutionController(private val activity: Activity) : CentralExecut
         return try {
             when (request.action) {
                 ActionType.OPEN_APP -> openApp(request.target)
+                ActionType.OPEN_WIFI_SETTINGS -> openSystemSettings(Settings.ACTION_WIFI_SETTINGS, request.target)
+                ActionType.OPEN_BLUETOOTH_SETTINGS -> openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, request.target)
+                ActionType.OPEN_SOUND_SETTINGS -> openSystemSettings(Settings.ACTION_SOUND_SETTINGS, request.target)
                 ActionType.OPEN_DOWNLOADS -> openDownloads()
                 ActionType.FIND_PDF -> findPdf()
                 ActionType.SHOW_BATTERY -> batteryInfo()
@@ -88,6 +91,16 @@ class AndroidExecutionController(private val activity: Activity) : CentralExecut
         }
         activity.startActivity(intent)
         return ExecutionResult(ExecutionStatus.REQUEST_ACCEPTED, "Android accepted the request to open $target.", "Launch request accepted")
+    }
+
+    private fun openSystemSettings(action: String, target: String): ExecutionResult {
+        val intent = Intent(action)
+        activity.startActivity(intent)
+        return ExecutionResult(
+            ExecutionStatus.REQUEST_ACCEPTED,
+            "Android accepted the request to open $target.",
+            "Settings launch request accepted"
+        )
     }
 
     private fun openDownloads(): ExecutionResult {

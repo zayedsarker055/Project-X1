@@ -15,6 +15,7 @@ The app is intended for Android 12 (API 31) and newer, supports Android 6.0 and 
 
 - `Open YouTube` (reports unavailable if YouTube is not installed)
 - `Open Settings`
+- `Open Wi-Fi settings`, `Open Bluetooth settings`, and `Open sound settings` (launches Android's corresponding settings page; does not toggle connectivity or change volume)
 - `Open Downloads` (opens Android's folder picker)
 - `Find PDF files` (opens Android's PDF picker)
 - `Show battery information`
