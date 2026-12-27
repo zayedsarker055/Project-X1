@@ -41,7 +41,7 @@ class MainActivity : Activity() {
         })
         input = EditText(this).apply {
             hint = "Try “Open YouTube”"
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_DONE
         }
         content.addView(input)
