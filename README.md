@@ -9,7 +9,7 @@ Project X1 is a lightweight Android command assistant. Interpretation runs local
 adb install -r release/Project-X1.apk
 ```
 
-The app targets Android 12 (API 31), supports Android 6.0 and newer, and uses no native libraries, so the APK does not depend on an arm64-only ABI. `release/Project-X1.apk` is a locally signed sideload build. Its signing key is not stored in the repository; use an organization-controlled key for builds that must support future in-place updates or Play distribution.
+The app is intended for Android 12 (API 31) and newer, supports Android 6.0 and newer, targets API 35, and uses no native libraries, so the APK does not depend on an arm64-only ABI. `release/Project-X1.apk` is a locally signed sideload build. Its signing key is not stored in the repository; use an organization-controlled key for builds that must support future in-place updates or Play distribution.
 
 ## Supported commands
 
